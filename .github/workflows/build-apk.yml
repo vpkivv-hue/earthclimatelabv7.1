@@ -1,0 +1,84 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Fill in the update link and build number
+        run: sed -i "s|__REPO__|${GITHUB_REPOSITORY}|g; s|__BUILD__|${GITHUB_RUN_NUMBER}|g" www/index.html
+
+      - name: Install packages
+        run: npm install
+
+      - name: Create the Android project
+        run: npx cap add android
+
+      - name: Make app icon and splash (optional, skipped if it fails)
+        run: npx @capacitor/assets generate --android || echo "icon step skipped"
+
+      - name: Allow pinch zoom and wide layout in the WebView
+        run: |
+          APPDIR=android/app/src/main/java/com/vipin/earthclimatelab
+          mkdir -p "$APPDIR"
+          cat > "$APPDIR/MainActivity.java" <<'JAVA'
+          package com.vipin.earthclimatelab;
+
+          import android.webkit.WebSettings;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onStart() {
+                  super.onStart();
+                  WebSettings s = getBridge().getWebView().getSettings();
+                  s.setUseWideViewPort(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setSupportZoom(true);
+                  s.setBuiltInZoomControls(true);
+                  s.setDisplayZoomControls(false);
+              }
+          }
+          JAVA
+
+      - name: Copy the web app into Android
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EarthClimateLab-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish a release (this is what the in-app update check looks at)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Earth and Climate Lab build ${{ github.run_number }}
+          make_latest: true
+          files: android/app/build/outputs/apk/debug/app-debug.apk
