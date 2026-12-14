@@ -1,0 +1,7 @@
+{
+  "appId": "com.vipin.earthclimatelab",
+  "appName": "Earth and Climate Lab",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
